@@ -9,13 +9,45 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: Leia projekt
+        run: |
+          find_proj() { find . -maxdepth 5 -name "HinnaHoiatus.xcodeproj" -not -path "*/__MACOSX/*" | head -1; }
+          if [ -z "$(find_proj)" ]; then
+            ZIP=$(find . -maxdepth 3 -iname "*.zip" | head -1)
+            if [ -n "$ZIP" ]; then
+              echo "Pakin lahti: $ZIP"
+              unzip -q -o "$ZIP" -d unzipped
+            fi
+          fi
+          if [ -z "$(find_proj)" ] && [ -f project.pbxproj ]; then
+            echo "Failid on ilma kaustadeta, panen kaustad uuesti kokku"
+            R=rebuilt
+            A=$R/HinnaHoiatus/Assets.xcassets
+            mkdir -p $R/HinnaHoiatus.xcodeproj $A/AppIcon.appiconset $A/AccentColor.colorset
+            cp project.pbxproj $R/HinnaHoiatus.xcodeproj/
+            cp Info.plist $R/
+            cp ./*.swift $R/HinnaHoiatus/
+            cp AppIcon.png $A/AppIcon.appiconset/
+            printf '%s' '{"info":{"author":"xcode","version":1}}' > $A/Contents.json
+            printf '%s' '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $A/AppIcon.appiconset/Contents.json
+            printf '%s' '{"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","red":"0.950","green":"0.620","blue":"0.100"}},"idiom":"universal"}],"info":{"author":"xcode","version":1}}' > $A/AccentColor.colorset/Contents.json
+          fi
+          PROJ=$(find_proj)
+          if [ -z "$PROJ" ]; then
+            echo "Repositooriumi failid:"
+            find . -maxdepth 4 -not -path "./.git/*" | sort
+            echo "::error::HinnaHoiatus.xcodeproj ei leitud."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJ")" >> "$GITHUB_ENV"
+          echo "Projekt: $PROJ"
+          find "$(dirname "$PROJ")" -not -path "*/.git/*" | sort
 
       - name: Ehita rakendus
         run: |
-          PROJ=$(find . -maxdepth 4 -name "HinnaHoiatus.xcodeproj" | head -1)
-          if [ -z "$PROJ" ]; then echo "HinnaHoiatus.xcodeproj ei leitud"; exit 1; fi
-          cd "$(dirname "$PROJ")"
+          cd "$PROJECT_DIR"
           xcodebuild -version
           xcodebuild -project HinnaHoiatus.xcodeproj -target HinnaHoiatus \
             -configuration Release -sdk iphoneos SYMROOT="$GITHUB_WORKSPACE/build" \
